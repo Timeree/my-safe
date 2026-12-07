@@ -4,7 +4,7 @@ import os
 import pytest
 
 from mysafe.cipher import Cipher
-from mysafe.fs import SafeFS, validate
+from mysafe.fs import SafeFS, UTIME_NOW, UTIME_OMIT, validate
 
 PASSWORD = "test-password"
 
@@ -90,6 +90,78 @@ def test_metadata(env):
     assert st["st_atime"] == 1_000_000_000
     assert st["st_mtime"] == 2_000_000_000
     fs.utimens("/f")
+
+
+def test_utimens_sentinels(env):
+    fs, _, _ = env
+    write_file(fs, "/f", b"x")
+    fs.utimens("/f", (1_000_000_000, 2_000_000_000))
+
+    fs.utimens("/f", (UTIME_OMIT, UTIME_NOW))
+    st = fs.getattr("/f")
+    assert st["st_atime"] == 1_000_000_000
+    assert st["st_mtime"] > 2_000_000_000
+    mtime = st["st_mtime"]
+
+    fs.utimens("/f", (UTIME_NOW, UTIME_OMIT))
+    st = fs.getattr("/f")
+    assert st["st_mtime"] == mtime
+    assert st["st_atime"] > 1_000_000_000
+
+
+def test_fsync(env):
+    fs, _, _ = env
+    write_file(fs, "/f", b"x")
+    fh = fs.open("/f", os.O_RDWR)
+    fs.write("/f", b"y", 0, fh)
+    assert fs.fsync("/f", 0, fh) == 0
+    assert fs.fsync("/f", 1, fh) == 0
+    fs.release("/f", fh)
+    assert read_file(fs, "/f") == b"y"
+
+
+def test_save_is_atomic_on_failure(env, monkeypatch):
+    fs, cipher, safe = env
+    write_file(fs, "/f", b"old")
+    stored = next(safe.iterdir())
+    old = stored.read_bytes()
+
+    fh = fs.open("/f", os.O_RDWR)
+    fs.write("/f", b"new", 0, fh)
+    original = cipher.encrypt
+
+    def fail(data):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(cipher, "encrypt", fail)
+    with pytest.raises(RuntimeError):
+        fs.flush("/f", fh)
+    assert stored.read_bytes() == old
+
+    monkeypatch.setattr(cipher, "encrypt", original)
+    fs.release("/f", fh)
+    assert read_file(fs, "/f") == b"new"
+
+
+def test_save_leaves_no_temporary_files(env):
+    fs, cipher, safe = env
+    write_file(fs, "/f", b"x")
+    names = [cipher.decode_name(path.name) for path in safe.iterdir()]
+    assert not any(name.startswith(".mysafe-tmp-") for name in names)
+
+
+def test_rejects_symlinked_component(env, tmp_path):
+    fs, cipher, safe = env
+    fs.mkdir("/d", 0o755)
+    encoded = cipher.encode_name("d")
+    os.rmdir(safe / encoded)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    os.symlink(outside, safe / encoded)
+
+    with pytest.raises(OSError) as exc:
+        fs.getattr("/d")
+    assert exc.value.errno == errno.EIO
 
 
 def test_rename_open_file(env):

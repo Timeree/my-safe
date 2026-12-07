@@ -331,10 +331,9 @@ def _close(args: argparse.Namespace) -> int:
         print(f"mysafe: not a mysafe mount: {mount}", file=sys.stderr)
         return 1
 
-    owner = _dir_id(mount)
     code = _unmount(mount)
     if code == 0:
-        _remove_mountpoint(mount, owner)
+        _remove_mountpoint(mount)
     return code
 
 
