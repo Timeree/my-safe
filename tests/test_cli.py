@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mys import cli
+from mysafe import cli
 
 
 def test_open_dispatch(monkeypatch):

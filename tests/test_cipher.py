@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from mys.cipher import (
+from mysafe.cipher import (
     ALPHABET,
     Cipher,
     InvalidContent,

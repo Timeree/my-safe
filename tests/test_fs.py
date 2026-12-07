@@ -3,8 +3,8 @@ import os
 
 import pytest
 
-from mys.cipher import Cipher
-from mys.fs import SafeFS, validate
+from mysafe.cipher import Cipher
+from mysafe.fs import SafeFS, validate
 
 PASSWORD = "test-password"
 
