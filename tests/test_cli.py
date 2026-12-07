@@ -71,6 +71,7 @@ def test_close_success(monkeypatch, tmp_path, capsys):
     assert cli.main(["close", mount]) == 0
     assert calls[0] == ["fusermount3", "-u", mount]
     assert f"unmounted {mount}" in capsys.readouterr().out
+    assert not tmp_path.exists()
 
 
 def test_close_busy(monkeypatch, tmp_path, capsys):
@@ -85,6 +86,86 @@ def test_close_busy(monkeypatch, tmp_path, capsys):
 
     assert cli.main(["close", mount]) == 1
     assert "cannot unmount" in capsys.readouterr().err
+    assert tmp_path.exists()
+
+
+def test_prepare_creates_and_removes_mount(tmp_path):
+    safe = tmp_path / "safe"
+    mount = tmp_path / "mount"
+    cli._prepare(str(safe), str(mount))
+    assert mount.is_dir()
+    cli._remove_mountpoint(str(mount))
+    assert not mount.exists()
+    assert safe.is_dir()
+
+
+def test_prepare_reuses_empty_mount(tmp_path):
+    safe = tmp_path / "safe"
+    mount = tmp_path / "mount"
+    mount.mkdir()
+    cli._prepare(str(safe), str(mount))
+    assert mount.is_dir()
+
+
+def test_prepare_rejects_nonempty_mount(tmp_path):
+    safe = tmp_path / "safe"
+    mount = tmp_path / "mount"
+    mount.mkdir()
+    (mount / "keep").write_text("x")
+    with pytest.raises(ValueError, match="not empty"):
+        cli._prepare(str(safe), str(mount))
+    assert (mount / "keep").exists()
+
+
+def test_prepare_rejects_other_filesystem(monkeypatch, tmp_path):
+    safe = tmp_path / "safe"
+    mount = tmp_path / "mount"
+    mount.mkdir()
+    monkeypatch.setattr(cli, "_active_mounts", lambda: [])
+    monkeypatch.setattr(cli.os.path, "ismount", lambda path: True)
+    with pytest.raises(ValueError, match="another filesystem"):
+        cli._prepare(str(safe), str(mount))
+
+
+def test_prepare_replaces_mysafe_mount(monkeypatch, tmp_path):
+    safe = tmp_path / "safe"
+    mount = tmp_path / "mount"
+    mount.mkdir()
+    monkeypatch.setattr(cli, "_active_mounts", lambda: [str(mount)])
+    monkeypatch.setattr(cli, "_unmount", lambda path: 0)
+    cli._prepare(str(safe), str(mount))
+    assert mount.is_dir()
+
+
+def test_remove_mountpoint_respects_owner(tmp_path):
+    mount = tmp_path / "mount"
+    mount.mkdir()
+    cli._remove_mountpoint(str(mount), (0, 0))
+    assert mount.exists()
+
+
+def test_open_cleans_mount_on_validation_failure(tmp_path, capsys):
+    safe = tmp_path / "safe"
+    safe.mkdir()
+    (safe / "bad!").write_text("x")
+    mount = tmp_path / "mount"
+
+    assert cli.main(["open", str(safe), "-m", str(mount)]) == 1
+    assert safe.is_dir()
+    assert not mount.exists()
+    assert "cannot decrypt name" in capsys.readouterr().err
+
+
+def test_open_rejects_nonempty_mount(tmp_path, capsys):
+    safe = tmp_path / "safe"
+    safe.mkdir()
+    mount = tmp_path / "mount"
+    mount.mkdir()
+    (mount / "keep").write_text("x")
+
+    assert cli.main(["open", str(safe), "-m", str(mount)]) == 2
+    assert (mount / "keep").exists()
+    assert "not empty" in capsys.readouterr().err
 
 
 def test_open_dispatch(monkeypatch):

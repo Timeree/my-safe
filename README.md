@@ -28,11 +28,11 @@ mysafe --version
 
 | 命令/参数 | 说明 |
 | --- | --- |
-| `open SAFE` | 挂载保险箱；`SAFE` 不存在时自动创建 |
-| `-m, --mount` | 挂载点，默认 `${SAFE}_mount`，不存在时自动创建 |
+| `open SAFE` | 挂载保险箱；`SAFE` 不存在时自动创建；退出后自动删除空的挂载目录 |
+| `-m, --mount` | 挂载点，默认 `${SAFE}_mount`；已存在时按下方规则处理 |
 | `-p, --password` | 密码，默认 `default` |
 | `ls, list` | 列出当前 `mysafe` 挂载点 |
-| `close MOUNT` | 卸载指定 `mysafe` 挂载点 |
+| `close MOUNT` | 卸载指定 `mysafe` 挂载点，并删除空挂载目录 |
 | `update` | 从 GitHub `main` 分支强制重装最新版 `mysafe`，不重装依赖；系统 Python 会自动加 `--break-system-packages`，需要网络；权限不足时用 `sudo` |
 
 ```sh
@@ -48,6 +48,14 @@ mysafe update
 ```sh
 mysafe update --break-system-packages
 ```
+
+`-m` 已存在时：
+
+- 已是 `mysafe` 挂载：先卸载，再重新挂载
+- 普通空目录：复用
+- 非空目录、普通文件或其他文件系统挂载：失败
+
+挂载正常结束、`Ctrl+C` 或 `mysafe close` 后，会自动删除空的挂载目录，只保留 `SAFE` 密文；如果目录非空则保留并提示。
 
 `mysafe` 前台运行，`Ctrl+C` 退出。也可用 `mysafe close MOUNT` 安全卸载（只接受 `mysafe` 自己的挂载点）：
 
