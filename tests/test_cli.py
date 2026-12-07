@@ -121,6 +121,31 @@ def test_update_exit_code(monkeypatch):
     assert cli.main(["update"]) == 7
 
 
+def test_update_break_system_packages(monkeypatch):
+    calls = []
+    monkeypatch.setattr(cli, "_externally_managed", lambda: False)
+    monkeypatch.setattr(
+        cli.subprocess,
+        "run",
+        lambda command, check: calls.append(command) or SimpleNamespace(returncode=0),
+    )
+    assert cli.main(["update", "--break-system-packages"]) == 0
+    assert "--break-system-packages" in calls[0]
+
+
+def test_update_auto_break_system_packages(monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(cli, "_externally_managed", lambda: True)
+    monkeypatch.setattr(
+        cli.subprocess,
+        "run",
+        lambda command, check: calls.append(command) or SimpleNamespace(returncode=0),
+    )
+    assert cli.main(["update"]) == 0
+    assert "--break-system-packages" in calls[0]
+    assert "externally managed" in capsys.readouterr().err
+
+
 def test_update_os_error(monkeypatch):
     def fail(command, check):
         raise OSError("pip missing")

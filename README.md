@@ -33,7 +33,7 @@ mysafe --version
 | `-p, --password` | 密码，默认 `default` |
 | `ls, list` | 列出当前 `mysafe` 挂载点 |
 | `close MOUNT` | 卸载指定 `mysafe` 挂载点 |
-| `update` | 从 GitHub `main` 分支强制重装最新版 `mysafe`，不重装依赖；需要网络，系统级安装可能需要 `sudo` |
+| `update` | 从 GitHub `main` 分支强制重装最新版 `mysafe`，不重装依赖；系统 Python 会自动加 `--break-system-packages`，需要网络；权限不足时用 `sudo` |
 
 ```sh
 mysafe open ~/vault
@@ -41,6 +41,12 @@ mysafe open ~/vault -m ~/vault_mount -p secret
 mysafe ls
 mysafe close ~/vault_mount
 mysafe update
+```
+
+系统 Python 受 PEP 668 管理时，`update` 会自动追加 `--break-system-packages`；也可显式指定：
+
+```sh
+mysafe update --break-system-packages
 ```
 
 `mysafe` 前台运行，`Ctrl+C` 退出。也可用 `mysafe close MOUNT` 安全卸载（只接受 `mysafe` 自己的挂载点）：

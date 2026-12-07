@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import sysconfig
 
 from . import REPOSITORY, __version__
 
@@ -118,6 +119,11 @@ def _parser(color: bool | None = None) -> argparse.ArgumentParser:
         formatter_class=formatter,
     )
     _color_titles(update_cmd, color)
+    update_cmd.add_argument(
+        "--break-system-packages",
+        action="store_true",
+        help="pass --break-system-packages to pip on system Python",
+    )
     return parser
 
 
@@ -263,7 +269,14 @@ def _close(args: argparse.Namespace) -> int:
     return code or 1
 
 
-def _update() -> int:
+def _externally_managed() -> bool:
+    if sys.prefix != sys.base_prefix:
+        return False
+    marker = os.path.join(sysconfig.get_path("stdlib"), "EXTERNALLY-MANAGED")
+    return os.path.exists(marker)
+
+
+def _update(args: argparse.Namespace) -> int:
     command = [
         sys.executable,
         "-m",
@@ -273,8 +286,14 @@ def _update() -> int:
         "--force-reinstall",
         "--no-deps",
         "--no-cache-dir",
-        GIT_URL,
     ]
+    break_system = args.break_system_packages
+    if not break_system and _externally_managed():
+        break_system = True
+        print("mysafe: system Python is externally managed; using --break-system-packages", file=sys.stderr)
+    if break_system:
+        command.append("--break-system-packages")
+    command.append(GIT_URL)
     print(f"mysafe: updating from {REPOSITORY}", flush=True)
     try:
         code = subprocess.run(command, check=False).returncode
@@ -295,5 +314,5 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "close":
         return _close(args)
     if args.command == "update":
-        return _update()
+        return _update(args)
     return _open(args)
