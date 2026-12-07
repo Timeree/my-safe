@@ -1,3 +1,4 @@
+import os
 import re
 import sys
 from types import SimpleNamespace
@@ -24,6 +25,66 @@ def test_color_env(monkeypatch):
     monkeypatch.delenv("NO_COLOR")
     monkeypatch.setenv("FORCE_COLOR", "1")
     assert cli._color_enabled() is True
+
+
+def test_parse_mounts():
+    text = (
+        "mysafe /home/u/vault\\040mount fuse rw 0 0\n"
+        "mys /legacy fuse rw 0 0\n"
+        "other /tmp/other fuse rw 0 0\n"
+        "mysafe /new fuse.mysafe rw 0 0\n"
+        "mysafe /blk fuseblk rw 0 0\n"
+    )
+    assert cli._parse_mounts(text) == ["/home/u/vault mount", "/legacy", "/new"]
+
+
+def test_list(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "_active_mounts", lambda: ["/mnt/one", "/mnt/two"])
+    monkeypatch.setattr(cli, "_color_enabled", lambda: False)
+    assert cli.main(["ls"]) == 0
+    assert capsys.readouterr().out == "MOUNT\n/mnt/one\n/mnt/two\n"
+
+
+def test_list_alias(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "_active_mounts", lambda: [])
+    assert cli.main(["list"]) == 0
+    assert capsys.readouterr().out == "mysafe: no active mounts\n"
+
+
+def test_close_not_mounted(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "_active_mounts", lambda: [])
+    assert cli.main(["close", "/nope"]) == 1
+    assert "not a mysafe mount" in capsys.readouterr().err
+
+
+def test_close_success(monkeypatch, tmp_path, capsys):
+    mount = os.path.realpath(str(tmp_path))
+    calls = []
+    monkeypatch.setattr(cli, "_active_mounts", lambda: [mount])
+    monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(
+        cli.subprocess,
+        "run",
+        lambda command, check: calls.append(command) or SimpleNamespace(returncode=0),
+    )
+
+    assert cli.main(["close", mount]) == 0
+    assert calls[0] == ["fusermount3", "-u", mount]
+    assert f"unmounted {mount}" in capsys.readouterr().out
+
+
+def test_close_busy(monkeypatch, tmp_path, capsys):
+    mount = os.path.realpath(str(tmp_path))
+    monkeypatch.setattr(cli, "_active_mounts", lambda: [mount])
+    monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(
+        cli.subprocess,
+        "run",
+        lambda command, check: SimpleNamespace(returncode=1),
+    )
+
+    assert cli.main(["close", mount]) == 1
+    assert "cannot unmount" in capsys.readouterr().err
 
 
 def test_open_dispatch(monkeypatch):

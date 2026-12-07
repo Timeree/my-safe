@@ -20,6 +20,8 @@ pip uninstall mys
 
 ```sh
 mysafe open SAFE [-m MOUNT] [-p PASSWORD]
+mysafe ls
+mysafe close MOUNT
 mysafe update
 mysafe --version
 ```
@@ -29,20 +31,28 @@ mysafe --version
 | `open SAFE` | 挂载保险箱；`SAFE` 不存在时自动创建 |
 | `-m, --mount` | 挂载点，默认 `${SAFE}_mount`，不存在时自动创建 |
 | `-p, --password` | 密码，默认 `default` |
+| `ls, list` | 列出当前 `mysafe` 挂载点 |
+| `close MOUNT` | 卸载指定 `mysafe` 挂载点 |
 | `update` | 从 GitHub `main` 分支强制重装最新版 `mysafe`，不重装依赖；需要网络，系统级安装可能需要 `sudo` |
 
 ```sh
 mysafe open ~/vault
 mysafe open ~/vault -m ~/vault_mount -p secret
+mysafe ls
+mysafe close ~/vault_mount
 mysafe update
 ```
 
-`mysafe` 前台运行，`Ctrl+C` 退出。帮助菜单在终端中自动彩色；`NO_COLOR=1` 关闭，`FORCE_COLOR=1` 强制开启。卸载：
+`mysafe` 前台运行，`Ctrl+C` 退出。也可用 `mysafe close MOUNT` 安全卸载（只接受 `mysafe` 自己的挂载点）：
 
 ```sh
+mysafe close MOUNT
+# 或
 fusermount3 -u MOUNT   # libfuse3
 fusermount -u MOUNT    # libfuse2
 ```
+
+帮助菜单在终端中自动彩色；`NO_COLOR=1` 关闭，`FORCE_COLOR=1` 强制开启。
 
 ## 加密格式
 

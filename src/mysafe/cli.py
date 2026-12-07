@@ -5,12 +5,15 @@ from __future__ import annotations
 import argparse
 import functools
 import os
+import re
+import shutil
 import subprocess
 import sys
 
 from . import REPOSITORY, __version__
 
 GIT_URL = f"git+{REPOSITORY}.git@main"
+_FUSE_NAMES = {"mysafe", "mys"}
 _HEAD = "1;36"
 _ITEM = "1;32"
 
@@ -55,6 +58,12 @@ def _color_enabled() -> bool:
     return sys.stdout.isatty()
 
 
+def _paint(code: str, text: str, color: bool | None = None) -> str:
+    if color is None:
+        color = _color_enabled()
+    return f"\x1b[{code}m{text}\x1b[0m" if color else text
+
+
 def _parser(color: bool | None = None) -> argparse.ArgumentParser:
     if color is None:
         color = _color_enabled()
@@ -86,6 +95,22 @@ def _parser(color: bool | None = None) -> argparse.ArgumentParser:
         default="default",
         help="vault password (default: default)",
     )
+
+    ls_cmd = commands.add_parser(
+        "ls",
+        aliases=["list"],
+        help="list active mounts",
+        formatter_class=formatter,
+    )
+    _color_titles(ls_cmd, color)
+
+    close_cmd = commands.add_parser(
+        "close",
+        help="unmount a mount point",
+        formatter_class=formatter,
+    )
+    _color_titles(close_cmd, color)
+    close_cmd.add_argument("mount", help="mount point to unmount")
 
     update_cmd = commands.add_parser(
         "update",
@@ -168,6 +193,76 @@ def _open(args: argparse.Namespace) -> int:
     return 0
 
 
+def _unescape_mount(field: str) -> str:
+    return re.sub(r"\\([0-7]{3})", lambda match: chr(int(match.group(1), 8)), field)
+
+
+def _parse_mounts(text: str) -> list[str]:
+    mounts = set()
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) < 3:
+            continue
+        source, mountpoint, fstype = (_unescape_mount(field) for field in fields[:3])
+        if source in _FUSE_NAMES and (fstype == "fuse" or fstype.startswith("fuse.")):
+            mounts.add(mountpoint)
+    return sorted(mounts)
+
+
+def _active_mounts() -> list[str]:
+    for path in ("/proc/self/mounts", "/proc/mounts"):
+        try:
+            with open(path, encoding="utf-8", errors="surrogateescape") as file:
+                return _parse_mounts(file.read())
+        except OSError:
+            continue
+    return []
+
+
+def _list() -> int:
+    mounts = _active_mounts()
+    if not mounts:
+        print("mysafe: no active mounts")
+        return 0
+    color = _color_enabled()
+    print(_paint(_HEAD, "MOUNT", color))
+    for mount in mounts:
+        print(_paint(_ITEM, mount, color))
+    return 0
+
+
+def _close(args: argparse.Namespace) -> int:
+    mount = os.path.realpath(os.path.expanduser(args.mount))
+    if mount not in _active_mounts():
+        print(f"mysafe: not a mysafe mount: {mount}", file=sys.stderr)
+        return 1
+
+    commands = []
+    for name in ("fusermount3", "fusermount"):
+        if shutil.which(name):
+            commands.append([name, "-u", mount])
+    if shutil.which("umount"):
+        commands.append(["umount", mount])
+    if not commands:
+        print("mysafe: no unmount command found (fusermount3/fusermount/umount)", file=sys.stderr)
+        return 1
+
+    code = 1
+    for command in commands:
+        try:
+            code = subprocess.run(command, check=False).returncode
+        except OSError as exc:
+            print(f"mysafe: {command[0]} failed: {exc}", file=sys.stderr)
+            continue
+        if code == 0:
+            print(f"mysafe: unmounted {mount}")
+            return 0
+
+    print(f"mysafe: cannot unmount {mount}", file=sys.stderr)
+    print(f"mysafe: close open files, or retry with: fusermount3 -uz {mount}", file=sys.stderr)
+    return code or 1
+
+
 def _update() -> int:
     command = [
         sys.executable,
@@ -195,6 +290,10 @@ def _update() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    if args.command in ("ls", "list"):
+        return _list()
+    if args.command == "close":
+        return _close(args)
     if args.command == "update":
         return _update()
     return _open(args)
