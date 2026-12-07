@@ -37,7 +37,7 @@ mysafe open ~/vault -m ~/vault_mount -p secret
 mysafe update
 ```
 
-`mysafe` 前台运行，`Ctrl+C` 退出。卸载：
+`mysafe` 前台运行，`Ctrl+C` 退出。帮助菜单在终端中自动彩色；`NO_COLOR=1` 关闭，`FORCE_COLOR=1` 强制开启。卸载：
 
 ```sh
 fusermount3 -u MOUNT   # libfuse3

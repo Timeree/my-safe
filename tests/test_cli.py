@@ -1,9 +1,29 @@
+import re
 import sys
 from types import SimpleNamespace
 
 import pytest
 
 from mysafe import cli
+
+
+def test_help_color():
+    colored = cli._parser(color=True).format_help()
+    plain = cli._parser(color=False).format_help()
+    assert "\x1b[" in colored
+    assert re.sub(r"\x1b\[[0-9;]*m", "", colored) == plain
+
+
+def test_help_no_color():
+    assert "\x1b[" not in cli._parser(color=False).format_help()
+
+
+def test_color_env(monkeypatch):
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert cli._color_enabled() is False
+    monkeypatch.delenv("NO_COLOR")
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    assert cli._color_enabled() is True
 
 
 def test_open_dispatch(monkeypatch):
