@@ -15,7 +15,7 @@ GIT_URL = f"git+{REPOSITORY}.git@main"
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="mys",
-        description="Mount an encrypted safe directory through FUSE.",
+        description="A minimal FUSE encrypted vault.",
     )
     parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
