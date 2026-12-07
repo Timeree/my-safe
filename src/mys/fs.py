@@ -189,6 +189,8 @@ class SafeFS(Operations):
         state = self._handles.get(fh)
         if state is None:
             raise FuseOSError(errno.EBADF)
+        if not data:
+            return 0
         end = offset + len(data)
         if offset > len(state.data):
             state.data.extend(b"\0" * (offset - len(state.data)))
