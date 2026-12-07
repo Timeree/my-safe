@@ -13,18 +13,23 @@ pip install "git+https://github.com/Timeree/my-safe.git"
 ## 使用
 
 ```sh
-mys ~/vault
+mys open ~/vault
 # 等价于
-mys ~/vault -m ~/vault_mount -p default
+mys open ~/vault -m ~/vault_mount -p default
+
+mys update
 ```
 
 ```sh
-mys SAFE [-m MOUNT] [-p PASSWORD]
+mys open SAFE [-m MOUNT] [-p PASSWORD]
+mys update
 ```
 
+- `open SAFE`：挂载保险箱。
 - `SAFE`：保险箱目录；不存在时自动创建。
 - `-m, --mount`：挂载点，默认 `${SAFE}_mount`；不存在时自动创建。
 - `-p, --password`：密码，默认 `default`。
+- `update`：从 GitHub 的 `main` 分支强制重装最新版本。
 
 挂载后对 `MOUNT` 的读写会自动加解密并落盘到 `SAFE`。卸载：
 

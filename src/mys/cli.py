@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 import sys
+
+from . import REPOSITORY, __version__
+
+GIT_URL = f"git+{REPOSITORY}.git@main"
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -12,18 +17,24 @@ def _parser() -> argparse.ArgumentParser:
         prog="mys",
         description="Mount an encrypted safe directory through FUSE.",
     )
-    parser.add_argument("safe", help="safe directory (created when missing)")
-    parser.add_argument(
+    parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    open_cmd = commands.add_parser("open", help="mount a safe directory")
+    open_cmd.add_argument("safe", help="safe directory (created when missing)")
+    open_cmd.add_argument(
         "-m",
         "--mount",
         help="mount point (default: ${safe}_mount)",
     )
-    parser.add_argument(
+    open_cmd.add_argument(
         "-p",
         "--password",
         default="default",
         help="vault password (default: default)",
     )
+
+    commands.add_parser("update", help="update mys from GitHub")
     return parser
 
 
@@ -34,8 +45,7 @@ def _inside(parent: str, child: str) -> bool:
         return False
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
+def _open(args: argparse.Namespace) -> int:
     base = args.safe.rstrip("/\\") or args.safe
     safe = os.path.realpath(os.path.expanduser(args.safe))
     mount = os.path.realpath(os.path.expanduser(args.mount or base + "_mount"))
@@ -98,3 +108,34 @@ def main(argv: list[str] | None = None) -> int:
         print("mys: check /dev/fuse and the mount point", file=sys.stderr)
         return 1
     return 0
+
+
+def _update() -> int:
+    command = [
+        sys.executable,
+        "-m",
+        "pip",
+        "install",
+        "--upgrade",
+        "--force-reinstall",
+        "--no-cache-dir",
+        GIT_URL,
+    ]
+    print(f"mys: updating from {REPOSITORY}", flush=True)
+    try:
+        code = subprocess.run(command, check=False).returncode
+    except OSError as exc:
+        print(f"mys: update failed: {exc}", file=sys.stderr)
+        return 1
+    if code:
+        print(f"mys: update failed with exit code {code}", file=sys.stderr)
+        return code
+    print("mys: update complete")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    if args.command == "update":
+        return _update()
+    return _open(args)

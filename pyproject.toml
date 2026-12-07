@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mys"
-version = "0.1.0"
+version = "0.2.0"
 description = "A minimal FUSE encrypted vault"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -16,6 +16,9 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
+
+[project.urls]
+Repository = "https://github.com/Timeree/my-safe"
 
 [project.scripts]
 mys = "mys.cli:main"
