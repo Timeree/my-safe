@@ -118,6 +118,7 @@ def _update() -> int:
         "install",
         "--upgrade",
         "--force-reinstall",
+        "--no-deps",
         "--no-cache-dir",
         GIT_URL,
     ]

@@ -30,6 +30,7 @@ def test_update_success(monkeypatch):
     assert command[:4] == [sys.executable, "-m", "pip", "install"]
     assert "--upgrade" in command
     assert "--force-reinstall" in command
+    assert "--no-deps" in command
     assert cli.GIT_URL in command
     assert check is False
 

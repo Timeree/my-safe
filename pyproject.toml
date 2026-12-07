@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mysafe"
-version = "0.3.0"
+version = "0.3.1"
 description = "A minimal FUSE encrypted vault"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 dependencies = [
-    "cryptography>=42",
+    "cryptography>=41",
     "mfusepy>=3.2,<4",
 ]
 

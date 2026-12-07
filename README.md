@@ -29,7 +29,7 @@ mysafe --version
 | `open SAFE` | 挂载保险箱；`SAFE` 不存在时自动创建 |
 | `-m, --mount` | 挂载点，默认 `${SAFE}_mount`，不存在时自动创建 |
 | `-p, --password` | 密码，默认 `default` |
-| `update` | 从 GitHub `main` 分支强制重装最新版，需要网络；系统级安装可能需要 `sudo` |
+| `update` | 从 GitHub `main` 分支强制重装最新版 `mysafe`，不重装依赖；需要网络，系统级安装可能需要 `sudo` |
 
 ```sh
 mysafe open ~/vault
