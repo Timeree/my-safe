@@ -10,6 +10,12 @@
 pip install "git+https://github.com/Timeree/my-safe.git"
 ```
 
+系统 Python 受 PEP 668 管理时，安装/更新需要 `--break-system-packages`，或改用 pipx/venv：
+
+```sh
+pipx install "git+https://github.com/Timeree/my-safe.git"
+```
+
 旧版 `mys` 请先卸载：
 
 ```sh
