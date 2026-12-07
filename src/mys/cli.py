@@ -70,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
 
         from .fs import SafeFS, validate
     except Exception as exc:
-        print(f"mys: FUSE support unavailable: {exc}", file=sys.stderr)
+        print(f"mys: cannot load FUSE filesystem: {exc}", file=sys.stderr)
         print("mys: install fuse3 (libfuse3) or fuse (libfuse2)", file=sys.stderr)
         return 1
 
@@ -95,5 +95,6 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     except (OSError, RuntimeError) as exc:
         print(f"mys: mount failed: {exc}", file=sys.stderr)
+        print("mys: check /dev/fuse and the mount point", file=sys.stderr)
         return 1
     return 0

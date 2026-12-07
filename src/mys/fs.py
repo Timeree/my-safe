@@ -6,7 +6,7 @@ import errno
 import itertools
 import os
 import stat
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from mfusepy import FuseOSError, Operations
 
@@ -137,6 +137,8 @@ class SafeFS(Operations):
                     raise FuseOSError(errno.EIO)
             except InvalidName as exc:
                 raise FuseOSError(errno.EIO) from exc
+            except OSError as exc:
+                raise FuseOSError(exc.errno) from exc
             names.append(name)
         return [".", "..", *names]
 
