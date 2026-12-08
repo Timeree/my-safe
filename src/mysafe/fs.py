@@ -20,6 +20,8 @@ _NOW_VALUES = {UTIME_NOW, -1}
 _OMIT_VALUES = {UTIME_OMIT, -2}
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
 _NONBLOCK = getattr(os, "O_NONBLOCK", 0)
+_ODIR = getattr(os, "O_DIRECTORY", 0)
+_MAX_SIZE = 1 << 30
 
 
 @dataclass
@@ -40,7 +42,9 @@ class SafeFS(Operations):
         self._handles: dict[int, _State] = {}
         self._ids = itertools.count(1)
 
-    def _cpath(self, path: str) -> str:
+    def _cpath(self, path: str | None) -> str:
+        if path is None:
+            raise FuseOSError(errno.EIO)
         try:
             parts = [self.cipher.encode_name(part) for part in path.split("/") if part]
         except NameTooLong as exc:
@@ -146,6 +150,8 @@ class SafeFS(Operations):
                     pass
             os.chmod(temporary, mode)
             os.replace(temporary, cpath)
+            if sync:
+                self._sync_dir(os.path.dirname(cpath))
         except OSError as exc:
             try:
                 os.unlink(temporary)
@@ -160,12 +166,25 @@ class SafeFS(Operations):
             raise
         state.dirty = False
 
+    @staticmethod
+    def _sync_dir(directory: str) -> None:
+        try:
+            fd = os.open(directory or ".", os.O_RDONLY | _ODIR)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        except OSError:
+            pass
+
     def _drop(self, state: _State) -> None:
         if all(other is not state for other in self._handles.values()):
             if self._states.get(state.cpath) is state:
                 del self._states[state.cpath]
 
     def _resize(self, state: _State, length: int) -> None:
+        if length > _MAX_SIZE:
+            raise FuseOSError(errno.EFBIG)
         if length < len(state.data):
             del state.data[length:]
         elif length > len(state.data):
@@ -244,6 +263,12 @@ class SafeFS(Operations):
         except FileExistsError as exc:
             if flags & os.O_EXCL:
                 raise FuseOSError(errno.EEXIST) from exc
+            try:
+                existing = os.lstat(cpath)
+            except OSError as err:
+                raise FuseOSError(err.errno) from err
+            if stat.S_ISDIR(existing.st_mode):
+                raise FuseOSError(errno.EISDIR) from exc
             state = self._state(cpath)
             if flags & os.O_TRUNC:
                 self._resize(state, 0)
@@ -257,7 +282,15 @@ class SafeFS(Operations):
                 old.deleted = True
             state = _State(cpath, bytearray(), dirty=True)
             self._states[cpath] = state
-            self._save(state)
+            try:
+                self._save(state)
+            except BaseException:
+                self._states.pop(cpath, None)
+                try:
+                    os.unlink(cpath)
+                except OSError:
+                    pass
+                raise
         fh = next(self._ids)
         self._handles[fh] = state
         return fh
@@ -274,7 +307,11 @@ class SafeFS(Operations):
             raise FuseOSError(errno.EBADF)
         if not data:
             return 0
+        if offset < 0:
+            raise FuseOSError(errno.EINVAL)
         end = offset + len(data)
+        if end > _MAX_SIZE:
+            raise FuseOSError(errno.EFBIG)
         if offset > len(state.data):
             state.data.extend(b"\0" * (offset - len(state.data)))
         if end > len(state.data):
@@ -318,9 +355,15 @@ class SafeFS(Operations):
         self._drop(state)
         return 0
 
-    def truncate(self, path: str, length: int, fh: int | None = None) -> int:
+    def truncate(self, path: str | None, length: int, fh: int | None = None) -> int:
         if length < 0:
             raise FuseOSError(errno.EINVAL)
+        if path is None:
+            state = self._handles.get(fh) if fh is not None else None
+            if state is None:
+                raise FuseOSError(errno.EBADF)
+            self._resize(state, length)
+            return 0
         cpath, st = self._stat(path)
         if not stat.S_ISREG(st.st_mode):
             raise FuseOSError(errno.EISDIR)
@@ -385,7 +428,7 @@ class SafeFS(Operations):
             self._states[npath] = state
         return 0
 
-    def chmod(self, path: str, mode: int) -> int:
+    def chmod(self, path: str | None, mode: int) -> int:
         cpath, _ = self._stat(path)
         try:
             os.chmod(cpath, mode)
@@ -393,7 +436,7 @@ class SafeFS(Operations):
             raise FuseOSError(exc.errno) from exc
         return 0
 
-    def chown(self, path: str, uid: int, gid: int) -> int:
+    def chown(self, path: str | None, uid: int, gid: int) -> int:
         cpath, _ = self._stat(path)
         try:
             os.chown(cpath, uid, gid)
@@ -401,7 +444,7 @@ class SafeFS(Operations):
             raise FuseOSError(exc.errno) from exc
         return 0
 
-    def utimens(self, path: str, times: tuple[int, int] | None = None) -> int:
+    def utimens(self, path: str | None, times: tuple[int, int] | None = None) -> int:
         cpath, _ = self._stat(path)
         try:
             if times is None:
@@ -440,7 +483,9 @@ class SafeFS(Operations):
             "f_favail",
             "f_namemax",
         )
-        return {key: getattr(st, key) for key in keys}
+        result = {key: getattr(st, key) for key in keys}
+        result["f_namemax"] = min(result["f_namemax"], 255)
+        return result
 
     def destroy(self, path: str) -> None:
         for state in list(self._states.values()):
@@ -484,6 +529,8 @@ def validate(root: str, cipher: Cipher) -> int:
                 raise ValueError(f"illegal decrypted name {name!r} in {cdir}")
             if name in seen:
                 raise ValueError(f"duplicate decrypted name {name!r} in {cdir}")
+            if not is_dir and st.st_size < OVERHEAD:
+                raise ValueError(f"truncated file: {entry.path}")
             seen.add(name)
             count += 1
             if is_dir:

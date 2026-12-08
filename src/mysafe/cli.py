@@ -246,9 +246,17 @@ def _open(args: argparse.Namespace) -> int:
         return 2
 
     try:
-        from .cipher import Cipher
+        try:
+            from .cipher import Cipher
 
-        cipher = Cipher(args.password)
+            cipher = Cipher(args.password)
+        except ImportError as exc:
+            print(f"mysafe: missing dependency: {exc}", file=sys.stderr)
+            print("mysafe: install with: pip install cryptography", file=sys.stderr)
+            return 1
+        except (ValueError, UnicodeError) as exc:
+            print(f"mysafe: invalid password: {exc}", file=sys.stderr)
+            return 1
 
         try:
             from mfusepy import FUSE

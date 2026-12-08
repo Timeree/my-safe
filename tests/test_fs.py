@@ -274,3 +274,71 @@ def test_validate_rejects_symlink(env):
     os.symlink("a", safe / "link")
     with pytest.raises(ValueError, match="unsupported entry type"):
         validate(str(safe), cipher)
+
+
+def test_validate_rejects_truncated_content(env):
+    fs, cipher, safe = env
+    write_file(fs, "/a", b"a")
+    next(safe.iterdir()).write_bytes(b"x")
+    with pytest.raises(ValueError, match="truncated"):
+        validate(str(safe), cipher)
+
+
+def test_truncate_by_fh_without_path(env):
+    fs, _, _ = env
+    write_file(fs, "/f", b"abcdef")
+    fh = fs.open("/f", os.O_RDWR)
+    fs.truncate(None, 2, fh)
+    assert fs.read("/f", 10, 0, fh) == b"ab"
+    fs.release("/f", fh)
+    assert read_file(fs, "/f") == b"ab"
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda fs: fs.chmod(None, 0o600),
+        lambda fs: fs.chown(None, 0, 0),
+        lambda fs: fs.utimens(None),
+    ],
+)
+def test_metadata_without_path(env, call):
+    fs, _, _ = env
+    with pytest.raises(OSError) as exc:
+        call(fs)
+    assert exc.value.errno == errno.EIO
+
+
+def test_write_rejects_oversize(env):
+    fs, _, _ = env
+    fh = fs.create("/f", 0o644, os.O_CREAT | os.O_WRONLY)
+    with pytest.raises(OSError) as exc:
+        fs.write("/f", b"x", 1 << 30, fh)
+    assert exc.value.errno == errno.EFBIG
+    fs.release("/f", fh)
+    assert read_file(fs, "/f") == b""
+
+
+def test_create_on_directory(env):
+    fs, _, _ = env
+    fs.mkdir("/d", 0o755)
+    with pytest.raises(OSError) as exc:
+        fs.create("/d", 0o644, os.O_CREAT | os.O_WRONLY)
+    assert exc.value.errno == errno.EISDIR
+
+
+def test_create_failure_leaves_no_file(env, monkeypatch):
+    fs, cipher, safe = env
+
+    def fail(data):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(cipher, "encrypt", fail)
+    with pytest.raises(RuntimeError):
+        fs.create("/f", 0o644, os.O_CREAT | os.O_WRONLY)
+    assert list(safe.iterdir()) == []
+
+
+def test_statfs_namemax(env):
+    fs, _, _ = env
+    assert fs.statfs("/")["f_namemax"] <= 255
